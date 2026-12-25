@@ -720,6 +720,9 @@
 
 <button id="toTop" aria-label="Back to top">↑</button>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1037,16 +1040,98 @@
   });
   document.getElementById("back4").addEventListener("click", function(){ gotoStep(3); });
 
-  document.getElementById("wizard").addEventListener("submit", function(e){
+  /* ---------- Backend submission handler (Firestore) ----------
+     Captures every booking field (incl. bKash/Nagad method, TrxID, amount),
+     stores it in the `appointments` collection, then triggers confirmation.
+     If Firebase is not configured yet (or is unreachable), the booking is
+     queued in this browser's localStorage so it is never lost silently. */
+  var fbApp = null;
+  function firebaseReady(){
+    try{
+      var cfg = window.FIREBASE_CONFIG || {};
+      if (!window.firebase || !cfg.apiKey || !cfg.projectId || !cfg.appId) return null;
+      if (!fbApp) fbApp = firebase.initializeApp(cfg);
+      return firebase.firestore();
+    }catch(err){ console.warn("Firebase init failed", err); return null; }
+  }
+  function queueLocally(data){
+    try{
+      var key = "afrinPendingAppointments", arr = [];
+      try{ arr = JSON.parse(localStorage.getItem(key) || "[]"); }catch(e){}
+      arr.push(data);
+      localStorage.setItem(key, JSON.stringify(arr));
+    }catch(e){}
+  }
+  async function saveAppointment(data){
+    var db = firebaseReady();
+    var payload = Object.assign({}, data);
+    if (db){
+      payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      await db.collection("appointments").doc(data.ref).set(payload);
+      return "firestore";
+    }
+    payload.createdAt = new Date().toISOString();
+    queueLocally(payload);
+    return "local";
+  }
+
+  document.getElementById("wizard").addEventListener("submit", async function(e){
     e.preventDefault();
     var name = document.getElementById("pName").value.trim();
     var phone = document.getElementById("pPhone").value.trim();
-    if (!name || !phone){ wizError("Please enter your name and phone number so we can confirm."); return; }
+    var digits = phone.replace(/\D/g, "");
+    if (name.length < 2){ wizError("Please enter your full name."); return; }
+    if (digits.length < 10 || digits.length > 15){ wizError("Please enter a valid phone / WhatsApp number."); return; }
+    if (!state.branch || !state.service || !state.date || !state.time){ wizError("Please complete branch, service, date and time first."); return; }
+    if (state.payment.indexOf("manual") > -1){
+      state.trx = document.getElementById("trxId").value.trim();
+      state.amount = document.getElementById("payAmount").value.trim();
+      if (state.trx.length < 6){ wizError("Please enter the bKash/Nagad TrxID (or choose Pay at Chamber)."); return; }
+      if (!state.amount || +state.amount < 1){ wizError("Please enter the advance amount you sent."); return; }
+    }
     var ref = "ADC-" + Math.random().toString(36).slice(2,7).toUpperCase();
+    var data = {
+      ref: ref,
+      branch: state.branch,
+      service: state.service,
+      date: state.date,
+      time: state.time,
+      paymentMethod: state.payment,
+      trxId: state.trx || "",
+      amount: state.amount ? Number(state.amount) : null,
+      name: name,
+      phone: phone,
+      note: document.getElementById("pNote").value.trim(),
+      status: "pending_confirmation",
+      source: "website-booking"
+    };
+    var btn = e.target.querySelector('button[type="submit"]');
+    var btnText = btn ? btn.textContent : "";
+    if (btn){ btn.disabled = true; btn.textContent = "Saving your booking..."; }
+    var savedAs = "";
+    try{
+      savedAs = await saveAppointment(data);
+    }catch(err){
+      console.error("Booking save failed, queued locally", err);
+      queueLocally(Object.assign({}, data, { createdAt: new Date().toISOString(), saveError: String((err && err.message) || err) }));
+      savedAs = "local";
+    }finally{
+      if (btn){ btn.disabled = false; btn.textContent = btnText; }
+    }
     var nice = new Date(state.date + "T00:00:00").toLocaleDateString("en-GB", { weekday:"long", day:"numeric", month:"long" });
     document.getElementById("successText").textContent =
       "Thank you, " + name + ". Your " + state.service + " at " + state.branch + " is requested for " + nice + " at " + state.time +
-      " (" + state.payment + "). We will call " + phone + " shortly to confirm. Reference: " + ref;
+      " (" + state.payment + "). We will call " + phone + " shortly to confirm. Reference: " + ref +
+      (savedAs === "local" ? " Please tap WhatsApp below to send this quickly to the chamber." : "");
+    /* Confirmation trigger: prefilled WhatsApp message to the chamber */
+    var waLink = document.querySelector("#successView a.btn-wa");
+    if (waLink){
+      var msg = "Hello Afrin Dental Care, I booked an appointment online.\n" +
+        "Ref: " + ref + "\nName: " + name + "\nBranch: " + state.branch +
+        "\nService: " + state.service + "\nDate: " + nice + " at " + state.time +
+        "\nPayment: " + state.payment + (state.trx ? "\nTrxID: " + state.trx + " · Amount: ৳" + state.amount : "");
+      waLink.href = "https://wa.me/8801716810551?text=" + encodeURIComponent(msg);
+    }
     document.getElementById("wizard").style.display = "none";
     document.getElementById("stepsBar").style.display = "none";
     document.getElementById("successView").style.display = "block";

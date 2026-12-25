@@ -1,0 +1,51 @@
+rules_version = '2';
+
+// Paste these rules in Firebase Console -> Firestore Database -> Rules.
+// Public visitors may ONLY create a booking document with the exact fields
+// below. Nobody can read, list, update, or delete bookings from the website;
+// the chamber owner reads them inside the Firebase Console (or a future
+// admin panel / Cloud Function using privileged access).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /appointments/{appointmentId} {
+      allow create: if request.resource.data.keys().hasOnly([
+            'ref', 'branch', 'service', 'date', 'time',
+            'paymentMethod', 'trxId', 'amount',
+            'name', 'phone', 'note',
+            'status', 'source', 'createdAt'
+          ])
+        && request.resource.data.ref == appointmentId
+        && request.resource.data.branch is string
+        && request.resource.data.service is string
+        && request.resource.data.date is string
+        && request.resource.data.time is string
+        && request.resource.data.paymentMethod in [
+             'Pay at chamber',
+             'bKash (manual TrxID)',
+             'Nagad (manual TrxID)'
+           ]
+        && request.resource.data.trxId is string
+        && (request.resource.data.amount == null
+            || request.resource.data.amount is number)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() >= 10
+        && request.resource.data.phone.size() <= 20
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 1000
+        && request.resource.data.status == 'pending_confirmation'
+        && request.resource.data.source == 'website-booking';
+
+      // No public read/update/delete. Owner manages data in Firebase Console.
+      allow read, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
