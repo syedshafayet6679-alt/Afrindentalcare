@@ -12,10 +12,11 @@
  * Never put bKash/Nagad PINs, bank passwords, or payment secret keys here.
  */
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyBj1gI0UpQyDCcnD8XJ-OIogQx42yGd-OM",
+  authDomain: "afrindentalcare-b1dfb.firebaseapp.com",
+  projectId: "afrindentalcare-b1dfb",
+  storageBucket: "afrindentalcare-b1dfb.firebasestorage.app",
+  messagingSenderId: "677665224666",
+  appId: "1:677665224666:web:a43efa4e366a225947f2e3",
+  measurementId: "G-8HJLMNESQK"
 };
