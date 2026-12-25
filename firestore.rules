@@ -5,37 +5,59 @@ rules_version = '2';
 // below. Nobody can read, list, update, or delete bookings from the website;
 // the chamber owner reads them inside the Firebase Console (or a future
 // admin panel / Cloud Function using privileged access).
+//
+// Validation notes (no inline type keywords used):
+// - hasAll + hasOnly: every field required, no extra fields allowed
+// - .matches('.*') on a field: only valid on text values, other types deny
+// - .size() bounds: length limits for the text fields
+// - amount: either null, or a number within range (comparisons deny others)
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     match /appointments/{appointmentId} {
-      allow create: if request.resource.data.keys().hasOnly([
-            'ref', 'branch', 'service', 'date', 'time',
-            'paymentMethod', 'trxId', 'amount',
-            'name', 'phone', 'note',
-            'status', 'source', 'createdAt'
-          ])
+      allow create: if
+            request.resource.data.keys().hasAll([
+              'ref', 'branch', 'service', 'date', 'time',
+              'paymentMethod', 'trxId', 'amount',
+              'name', 'phone', 'note',
+              'status', 'source', 'createdAt'
+            ])
+        && request.resource.data.keys().hasOnly([
+              'ref', 'branch', 'service', 'date', 'time',
+              'paymentMethod', 'trxId', 'amount',
+              'name', 'phone', 'note',
+              'status', 'source', 'createdAt'
+            ])
         && request.resource.data.ref == appointmentId
-        && request.resource.data.branch is string
-        && request.resource.data.service is string
-        && request.resource.data.date is string
-        && request.resource.data.time is string
+        && request.resource.data.branch.matches('.*')
+        && request.resource.data.branch.size() >= 1
+        && request.resource.data.branch.size() <= 200
+        && request.resource.data.service.matches('.*')
+        && request.resource.data.service.size() >= 1
+        && request.resource.data.service.size() <= 200
+        && request.resource.data.date.matches('.*')
+        && request.resource.data.date.size() == 10
+        && request.resource.data.time.matches('.*')
+        && request.resource.data.time.size() >= 1
+        && request.resource.data.time.size() <= 30
         && request.resource.data.paymentMethod in [
              'Pay at chamber',
              'bKash (manual TrxID)',
              'Nagad (manual TrxID)'
            ]
-        && request.resource.data.trxId is string
+        && request.resource.data.trxId.matches('.*')
+        && request.resource.data.trxId.size() <= 40
         && (request.resource.data.amount == null
-            || request.resource.data.amount is number)
-        && request.resource.data.name is string
+            || (request.resource.data.amount >= 0
+                && request.resource.data.amount <= 10000000))
+        && request.resource.data.name.matches('.*')
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 80
-        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('.*')
         && request.resource.data.phone.size() >= 10
         && request.resource.data.phone.size() <= 20
-        && request.resource.data.note is string
+        && request.resource.data.note.matches('.*')
         && request.resource.data.note.size() <= 1000
         && request.resource.data.status == 'pending_confirmation'
         && request.resource.data.source == 'website-booking';
